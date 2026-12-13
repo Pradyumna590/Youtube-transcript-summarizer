@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Transcript Summarizer</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="Logo" class="brand-icon" />
+        <div class="brand-text">
+          <h1>YT Summarizer</h1>
+          <p id="videoTitle" class="video-subtitle">Detecting YouTube video…</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="refreshBtn" class="icon-btn" title="Refresh summary">↻</button>
+      </div>
+    </header>
+
+    <!-- Non-YouTube state -->
+    <section id="notYoutubeView" class="empty-state hidden">
+      <div class="empty-icon">🎬</div>
+      <h2>Open a YouTube Video</h2>
+      <p>Navigate to any YouTube video or Short, then click this extension to transcribe and summarize it in seconds.</p>
+      <button id="openYoutubeBtn" class="btn btn-primary">Go to YouTube</button>
+    </section>
+
+    <!-- Main Video Workspace -->
+    <main id="mainView" class="hidden">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="transcript">Every Sec</button>
+        <button class="tab" data-tab="sections">Sections</button>
+        <button class="tab" data-tab="summary">Summary</button>
+        <button class="tab" data-tab="ask">Ask</button>
+        <button class="tab" data-tab="settings">Settings</button>
+      </nav>
+
+      <!-- TAB 1: EVERY SECOND TRANSCRIPT -->
+      <section id="tab-transcript" class="tab-panel active">
+        <div class="search-bar">
+          <input id="transcriptSearch" type="text" placeholder="Search second-by-second…" />
+          <button id="copyTranscriptBtn" class="btn btn-secondary btn-sm" title="Copy full transcript">Copy</button>
+          <button id="downloadTranscriptBtn" class="btn btn-secondary btn-sm" title="Download .txt">.txt</button>
+        </div>
+        <div id="transcriptList" class="transcript-list">
+          <div class="muted-center">Click "Summarize Video" in Summary or load the video to view its second-by-second transcript.</div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SECTIONS -->
+      <section id="tab-sections" class="tab-panel">
+        <div id="sectionsList" class="sections-list">
+          <div class="muted-center">Summarize the video first to view its section-by-section breakdown.</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SUMMARY -->
+      <section id="tab-summary" class="tab-panel">
+        <div class="controls-bar">
+          <div class="length-pills" id="lengthPills">
+            <button class="pill" data-length="brief">Brief</button>
+            <button class="pill active" data-length="standard">Standard</button>
+            <button class="pill" data-length="detailed">Detailed</button>
+          </div>
+          <select id="trackSelect" class="track-select hidden" title="Caption language"></select>
+        </div>
+
+        <div id="summaryLoading" class="status-card hidden">
+          <div class="spinner"></div>
+          <span id="loadingText">Extracting transcript & summarizing…</span>
+        </div>
+
+        <div id="summaryError" class="status-card error hidden">
+          <p id="errorText"></p>
+          <button id="errorLiveBtn" class="btn btn-secondary hidden">🎙️ Start Live Audio Transcribe</button>
+        </div>
+
+        <div id="liveBanner" class="live-card hidden">
+          <div class="live-header">
+            <span class="pulse-dot"></span>
+            <span id="liveCountText">Listening to video audio…</span>
+          </div>
+          <button id="stopLiveBtn" class="btn btn-primary btn-sm">Stop & Summarize</button>
+        </div>
+
+        <div id="summaryEmpty" class="cta-card">
+          <p>Extract captions or transcribe live audio to get a concise summary with clickable timestamps.</p>
+          <div class="btn-row">
+            <button id="summarizeBtn" class="btn btn-primary">✨ Summarize Video</button>
+            <button id="liveTranscribeBtn" class="btn btn-secondary" title="Use live audio speech recognition">🎙️ Live Audio</button>
+          </div>
+        </div>
+
+        <div id="summaryContent" class="hidden">
+          <div class="stats-row" id="statsRow"></div>
+
+          <div class="card">
+            <div class="card-label">Video Summary</div>
+            <p id="tldrText" class="tldr-text"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-label">Key Highlights</div>
+            <ul id="takeawaysList" class="takeaways-list"></ul>
+          </div>
+
+          <div id="keywordsRow" class="keywords-row"></div>
+
+          <div class="export-bar">
+            <button id="copySummaryBtn" class="btn btn-secondary btn-sm">📋 Copy Summary</button>
+            <button id="downloadSummaryBtn" class="btn btn-secondary btn-sm">⬇ Export .md</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ASK VIDEO -->
+      <section id="tab-ask" class="tab-panel">
+        <form id="askForm" class="ask-form">
+          <input id="askInput" type="text" placeholder="Ask anything about this video…" required />
+          <button type="submit" class="btn btn-primary btn-sm">Ask</button>
+        </form>
+        <div id="askHint" class="hint-text">
+          Works locally via keyword matching, or add a Gemini/OpenAI key in Settings for full AI Q&A.
+        </div>
+        <div id="askResult" class="ask-result hidden"></div>
+      </section>
+
+      <!-- TAB 4: SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <form id="settingsForm" class="settings-form">
+          <label class="field">
+            <span>Summarization Engine</span>
+            <select id="providerSelect">
+              <option value="local">Local NLP (Free, Instant, No API Key)</option>
+              <option value="gemini">Google Gemini (Flash)</option>
+              <option value="openai">OpenAI (gpt-4o-mini)</option>
+            </select>
+          </label>
+
+          <label class="field" id="apiKeyField">
+            <span>API Key (stored locally in Chrome)</span>
+            <input id="apiKeyInput" type="password" placeholder="Paste your Gemini or OpenAI API key" />
+          </label>
+
+          <label class="field">
+            <span>Default Summary Length</span>
+            <select id="defaultLengthSelect">
+              <option value="brief">Brief (Quick scan)</option>
+              <option value="standard">Standard (Balanced)</option>
+              <option value="detailed">Detailed (In-depth)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Preferred Caption Language</span>
+            <input id="preferredLangInput" type="text" placeholder="en" maxlength="10" />
+          </label>
+
+          <label class="checkbox-field">
+            <input id="showWidgetCheckbox" type="checkbox" />
+            <span>Show summarizer card in YouTube sidebar</span>
+          </label>
+
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+          <div id="settingsSavedMsg" class="saved-toast hidden">✓ Settings saved</div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="lib/transcript.js"></script>
+  <script src="lib/summarizer.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
